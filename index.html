@@ -1,0 +1,552 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Dragon Tiger - Live Multiplayer</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- Firebase SDKs -->
+<script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
+<script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-database.js"></script>
+
+<style>
+/* CSS PEHLE WALA HI HAI (No Changes in UI) */
+body { margin: 0; font-family: 'Arial', sans-serif; color: white; text-align: center; overflow-x: hidden; background: #0f172a; }
+.bg-animated { background: linear-gradient(-45deg, #4a0000, #1a0000, #000, #000c1a, #001a4d); background-size: 400% 400%; animation: bgShift 12s ease infinite; position: fixed; width:100%; height:100%; top:0; left:0; z-index:-2;}
+@keyframes bgShift { 0% { background-position: 0% 50%; } 50% { background-position: 100% 50%; } 100% { background-position: 0% 50%; } }
+.bg-design { position: fixed; top: 0; left: 0; width: 100%; height: 100%; z-index: -1; display: flex; justify-content: space-between; align-items: center; opacity: 0.15; pointer-events: none; overflow: hidden; }
+.bg-dragon { font-size: 55vh; transform: scaleX(-1) translateX(-15%); filter: drop-shadow(0 0 30px #ff0000); animation: floatD 5s infinite ease-in-out; }
+.bg-tiger { font-size: 55vh; transform: translateX(15%); filter: drop-shadow(0 0 30px #0055ff); animation: floatT 5s infinite ease-in-out reverse; }
+@keyframes floatD { 0%, 100% { transform: scaleX(-1) translateX(-15%) translateY(0); } 50% { transform: scaleX(-1) translateX(-15%) translateY(-25px); } }
+@keyframes floatT { 0%, 100% { transform: translateX(15%) translateY(0); } 50% { transform: translateX(15%) translateY(-25px); } }
+
+.auth-container { display: none; flex-direction: column; justify-content: center; align-items: center; height: 100vh; background: rgba(0,0,0,0.85); z-index: 1000; position: fixed; width: 100%; top: 0; backdrop-filter: blur(5px); }
+.auth-posters-wrapper { display: flex; align-items: center; justify-content: center; gap: 40px; width: 100%; max-width: 900px; z-index: 10; padding: 15px; box-sizing: border-box;}
+.auth-box-wrapper { display: flex; flex-direction: column; align-items: center; width: 100%; max-width: 350px; z-index: 15;}
+.auth-poster { width: 160px; height: 240px; border-radius: 20px; display: flex; flex-direction: column; justify-content: center; align-items: center; border: 3px solid gold; animation: floatPoster 3.5s ease-in-out infinite; box-shadow: 0 10px 30px rgba(0,0,0,0.8); transition: transform 0.3s; }
+.p-dragon { background: radial-gradient(circle at top, #d31027, #500000); box-shadow: 0 0 30px rgba(255, 0, 0, 0.5); border-color: #ff3b3b; }
+.p-tiger { background: radial-gradient(circle at top, #0052d4, #001a50); box-shadow: 0 0 30px rgba(0, 85, 255, 0.5); border-color: #3b7bff; animation-delay: 1.7s; }
+.p-icon { font-size: 75px; filter: drop-shadow(0 0 20px rgba(255,255,255,0.7)); margin-bottom: 5px; }
+.p-text { color: gold; font-weight: bold; font-size: 20px; letter-spacing: 2px; text-shadow: 0 5px 10px black; }
+@keyframes floatPoster { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-15px); } }
+
+@media (max-width: 768px) {
+    .auth-posters-wrapper { flex-wrap: wrap; gap: 15px; }
+    .p-dragon, .p-tiger { order: -1; width: 45%; height: 130px; border-width: 2px; }
+    .auth-box-wrapper { order: 2; width: 100%; }
+    .p-icon { font-size: 50px; }
+    .p-text { font-size: 15px; }
+}
+
+.auth-box { background: rgba(17, 17, 17, 0.95); padding: 25px; border-radius: 15px; width: 100%; box-sizing: border-box; border: 2px solid gold; box-shadow: 0 0 30px rgba(255, 215, 0, 0.4); }
+.auth-box h2 { color: gold; margin-top: 0; font-size: 24px; text-shadow: 0 0 10px gold; margin-bottom: 15px;}
+.auth-input { width: 100%; padding: 12px; margin: 8px 0; border-radius: 8px; border: 1px solid #444; background: #222; color: white; box-sizing: border-box; font-size: 16px; }
+.auth-btn { width: 100%; padding: 12px; background: linear-gradient(45deg, #ff9900, #ff5500); border: none; color: white; font-weight: bold; font-size: 18px; border-radius: 8px; cursor: pointer; margin-top: 10px; box-shadow: 0 4px 10px rgba(255, 85, 0, 0.5); transition: 0.2s;}
+.auth-btn:active { transform: scale(0.95); }
+.auth-tabs { display: flex; width: 100%; margin-bottom: 15px; border-radius: 8px; overflow: hidden; border: 1px solid #444;}
+.auth-tab-btn { flex: 1; padding: 10px; background: #222; border: none; color: #aaa; font-weight: bold; cursor: pointer; transition: 0.3s; }
+.auth-tab-btn.active { background: gold; color: black; }
+.admin-access-btn { margin-top: 20px; width: 50px; height: 50px; background: white; border-radius: 50%; border: none; cursor: pointer; box-shadow: 0 0 15px rgba(255,255,255,0.5); font-size: 24px; display: flex; justify-content: center; align-items: center; transition: transform 0.2s; }
+
+#game-container { display: none; padding-bottom: 20px; } 
+.header { background: rgba(0, 0, 0, 0.7); padding: 15px; border-bottom: 2px solid gold; position: relative; box-shadow: 0 5px 15px rgba(0,0,0,0.5); backdrop-filter: blur(5px); }
+.action-buttons { display: flex; justify-content: center; gap: 15px; margin-top: 10px; }
+.deposit-btn { background: linear-gradient(45deg, #00b09b, #96c93d); border: none; padding: 8px 15px; color: white; font-weight: bold; border-radius: 8px; cursor: pointer; }
+.withdraw-btn { background: linear-gradient(45deg, #ff416c, #ff4b2b); border: none; padding: 8px 15px; color: white; font-weight: bold; border-radius: 8px; cursor: pointer; }
+.logout-btn { background: #444; border: 1px solid #666; padding: 5px 10px; color: white; border-radius: 5px; cursor: pointer; position: absolute; right: 10px; top: 10px; }
+
+#timer { font-size: 35px; color: gold; margin: 15px; font-weight: bold; text-shadow: 0 0 15px gold, 0 0 5px red; }
+.table { display: flex; justify-content: space-around; padding: 0 10px; }
+.box { width: 42%; padding: 15px; border-radius: 15px; box-shadow: 0 10px 25px rgba(0,0,0,0.8); display: flex; flex-direction: column; align-items: center; }
+.dragon { background: radial-gradient(circle at top, #b20a2c, #500000); border: 2px solid #ff3b3b; }
+.tiger { background: radial-gradient(circle at top, #003b8a, #001a50); border: 2px solid #3b7bff; }
+.card { width: 90px; height: 130px; background: white; border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 45px; font-weight: bold; transition: transform 0.3s ease; }
+.card-back { background: repeating-linear-gradient(45deg, #111, #111 10px, #333 10px, #333 20px); border: 3px solid gold; color: transparent !important; }
+
+.bet { display: flex; justify-content: center; gap: 15px; margin-top: 20px; padding: 0 15px; }
+.bet button { flex: 1; padding: 10px 5px; border-radius: 15px; cursor: pointer; color: white; border: 2px solid rgba(255,255,255,0.2); transition: all 0.3s ease; }
+.dragonBtn { background: linear-gradient(135deg, #d31027, #ea384d); }
+.tieBtn { background: linear-gradient(135deg, #11998e, #38ef7d); }
+.tigerBtn { background: linear-gradient(135deg, #0052d4, #4364f7); }
+.active-bet { border-color: gold !important; transform: scale(1.08); box-shadow: 0 10px 20px rgba(255, 215, 0, 0.5); }
+.btn-icon { font-size: 40px; margin-bottom: 5px; } .btn-text { font-size: 16px; font-weight: bold; } .bet-amt { font-size: 16px; color: gold; font-weight: bold; margin-top: 5px; min-height: 18px; text-shadow: 0 2px 4px black; }
+
+.chips { margin-top: 20px; }
+.chips button { width: 60px; height: 60px; margin: 5px; border-radius: 50%; font-size: 18px; font-weight: bold; cursor: pointer; color: white; border: 3px dashed rgba(255,255,255,0.7); transition: all 0.2s; }
+.c-10 { background: #0072ff; } .c-50 { background: #11998e; } .c-100 { background: #e53935; } .c-500 { background: #c02425; }
+.active-chip { border-color: gold !important; transform: scale(1.15); box-shadow: 0 0 20px gold; border-style: solid; }
+
+.history-wrapper { margin: 20px 10px; background: rgba(17, 17, 17, 0.8); padding: 10px; border-radius: 12px; border: 1px solid #444; }
+.history-container { display: flex; overflow-x: auto; gap: 8px; padding-bottom: 5px; }
+.history-ball { width: 34px; height: 34px; border-radius: 50%; display: flex; justify-content: center; align-items: center; font-weight: bold; font-size: 15px; color: white; flex-shrink: 0; border: 2px solid white; }
+.hist-d { background: #ff5e5e; } .hist-t { background: #3b7bff; } .hist-tie { background: #38ef7d; font-size: 12px; }
+
+.modal { display: none; position: fixed; left: 0; top: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.85); justify-content: center; align-items: center; z-index: 2000; backdrop-filter: blur(5px); }
+.modal-content { background: #111; padding: 25px; border-radius: 15px; width: 90%; max-width: 350px; border: 2px solid gold; position: relative; }
+
+/* ADMIN PANEL CSS */
+#admin-dashboard { display: none; background: #0f172a; min-height: 100vh; padding: 20px; box-sizing: border-box; padding-bottom: 80px;}
+.admin-header { text-align: center; border-bottom: 2px solid gold; padding-bottom: 15px; margin-bottom: 20px; }
+.dashboard-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 20px; margin-bottom: 20px; }
+.profit-card { background: #1e293b; border: 2px solid #10b981; padding: 20px; border-radius: 12px; text-align: center; }
+.section { background: #1e293b; padding: 20px; border-radius: 12px; margin-bottom: 20px; border: 1px solid #334155; }
+.form-group { margin-bottom: 15px; text-align: left;}
+.form-group label { display: block; margin-bottom: 5px; color: #cbd5e1; }
+.form-control { width: 100%; padding: 10px; background: #0f172a; border: 1px solid #475569; color: white; border-radius: 6px; box-sizing: border-box; margin-bottom:10px;}
+table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 14px; background: #0f172a;}
+th, td { padding: 10px; text-align: left; border-bottom: 1px solid #334155; }
+.btn-save { background: #f59e0b; width: 100%; padding: 12px; border: none; color: white; font-weight: bold; border-radius: 6px; cursor: pointer;}
+.btn-approve { background: #10b981; color: white; border: none; padding: 5px 10px; border-radius: 4px; cursor: pointer;} 
+.btn-reject { background: #ef4444; color: white; border: none; padding: 5px 10px; border-radius: 4px; cursor: pointer;}
+.btn-reward { background: #eab308; color: black; border: none; padding: 5px 10px; border-radius: 4px; cursor: pointer; font-weight: bold;}
+.live-bet-pulse { animation: pulse 1s infinite alternate; }
+@keyframes pulse { from { opacity: 0.8; transform: scale(0.98); } to { opacity: 1; transform: scale(1.02); } }
+</style>
+</head>
+<body>
+
+<div class="bg-animated" id="main-bg"></div>
+<div class="bg-design" id="main-watermark"><div class="bg-dragon">🐉</div><div class="bg-tiger">🐯</div></div>
+
+<!-- USER LOGIN/REGISTER -->
+<div id="auth-container" class="auth-container">
+    <div class="auth-posters-wrapper">
+        <div class="auth-poster p-dragon"><div class="p-icon">🐉</div><div class="p-text">DRAGON</div></div>
+        <div class="auth-box-wrapper">
+            <div class="auth-box">
+                <h2>PLAY & WIN</h2>
+                <div class="auth-tabs">
+                    <button id="tab-login" class="auth-tab-btn active" onclick="switchTab('login')">LOGIN</button>
+                    <button id="tab-register" class="auth-tab-btn" onclick="switchTab('register')">REGISTER</button>
+                </div>
+                <div id="form-login">
+                    <input type="tel" id="l-mobile" class="auth-input" placeholder="Registered Mobile No." maxlength="10">
+                    <input type="password" id="l-pin" class="auth-input" placeholder="Enter 4-Digit PIN" maxlength="4">
+                    <button class="auth-btn" onclick="loginUser()">LOGIN ACCOUNT</button>
+                </div>
+                <div id="form-register" style="display: none;">
+                    <input type="text" id="r-name" class="auth-input" placeholder="Enter Full Name">
+                    <input type="tel" id="r-mobile" class="auth-input" placeholder="10-Digit Mobile No." maxlength="10">
+                    <input type="password" id="r-pin" class="auth-input" placeholder="Create 4-Digit PIN" maxlength="4">
+                    <button class="auth-btn" onclick="registerUser()">CREATE ACCOUNT</button>
+                </div>
+            </div>
+            <button class="admin-access-btn" onclick="document.getElementById('adminLoginModal').style.display='flex'">🔒</button>
+        </div>
+        <div class="auth-poster p-tiger"><div class="p-icon">🐯</div><div class="p-text">TIGER</div></div>
+    </div>
+</div>
+
+<!-- ADMIN PIN MODAL -->
+<div id="adminLoginModal" class="modal">
+    <div class="modal-content" style="border-color: #38bdf8;">
+        <span onclick="this.parentElement.parentElement.style.display='none'" style="position:absolute; right:15px; top:10px; font-size:24px; cursor:pointer;">&times;</span>
+        <h2 style="color:#38bdf8; margin-top:0;">SYSTEM ACCESS</h2>
+        <input type="password" id="admin-pass-input" class="auth-input" placeholder="Enter PIN">
+        <button class="auth-btn" style="background:#38bdf8; color:black;" onclick="verifyAdmin()">Access</button>
+    </div>
+</div>
+
+<!-- USER GAME -->
+<div id="game-container">
+    <div class="header">
+        <button class="logout-btn" onclick="userLogout()">Logout</button>
+        <div style="font-size:14px; color:#ddd;">Welcome, <span id="userNameDisplay" style="color:gold; font-weight:bold;">Player</span><br><span id="userIdDisplay" style="font-size:12px; color:#aaa;"></span></div>
+        <div style="font-size:28px; color:#00e676; font-weight:bold; margin-top:5px;">₹<span id="balance">0</span></div>
+        <div class="action-buttons">
+            <button class="deposit-btn" onclick="document.getElementById('depositModal').style.display='flex'">+ DEPOSIT</button>
+            <button class="withdraw-btn" onclick="document.getElementById('withdrawModal').style.display='flex'">- WITHDRAW</button>
+        </div>
+        <div id="lastWin" style="margin-top:10px; font-size:16px;">Waiting to bet...</div>
+    </div>
+    <div id="timer">15</div>
+    <div class="table">
+        <div class="box dragon"><div class="card card-back" id="dragonCard"></div><h3>DRAGON</h3></div>
+        <div class="box tiger"><div class="card card-back" id="tigerCard"></div><h3>TIGER</h3></div>
+    </div>
+    <div class="bet">
+        <button id="btn-dragon" class="dragonBtn" onclick="placeBet('dragon')"><div class="btn-icon">🐉</div><div class="btn-text">DRAGON</div><div class="bet-amt" id="amt-dragon"></div></button>
+        <button id="btn-tie" class="tieBtn" onclick="placeBet('tie')"><div class="btn-icon">⚔️</div><div class="btn-text">TIE (8X)</div><div class="bet-amt" id="amt-tie"></div></button>
+        <button id="btn-tiger" class="tigerBtn" onclick="placeBet('tiger')"><div class="btn-icon">🐯</div><div class="btn-text">TIGER</div><div class="bet-amt" id="amt-tiger"></div></button>
+    </div>
+    <div class="chips">
+        <button id="chip-10" class="c-10 active-chip" onclick="selectChip(10)">10</button>
+        <button id="chip-50" class="c-50" onclick="selectChip(50)">50</button>
+        <button id="chip-100" class="c-100" onclick="selectChip(100)">100</button>
+        <button id="chip-500" class="c-500" onclick="selectChip(500)">500</button>
+    </div>
+</div>
+
+<!-- ADMIN DASHBOARD -->
+<div id="admin-dashboard">
+    <div class="admin-header">
+        <button onclick="adminLogout()" style="float:right; background:#ef4444; border:none; padding:8px; color:white; border-radius:5px; cursor:pointer;">Logout</button>
+        <h1 style="color: gold; margin:0;">👑 ADMIN DASHBOARD</h1>
+    </div>
+
+    <div class="dashboard-grid">
+        <div class="profit-card" style="border-color:#38bdf8;">
+            <h2 id="totalBetsTxt" style="color:#38bdf8; margin:0; font-size:30px;">₹0</h2><p style="margin:5px 0 0;">Total User Bets</p>
+        </div>
+        <div class="profit-card" style="border-color:#ef4444;">
+            <h2 id="totalPayoutsTxt" style="color:#ef4444; margin:0; font-size:30px;">₹0</h2><p style="margin:5px 0 0;">Total Paid</p>
+        </div>
+        <div class="profit-card">
+            <h2 id="adminProfitTxt" style="color:#10b981; margin:0; font-size:30px;">₹0</h2><p style="margin:5px 0 0;">Net Profit</p>
+        </div>
+    </div>
+
+    <div class="section" style="border-color: #3b82f6;">
+        <h3 style="margin-top:0; color:#60a5fa;" class="live-bet-pulse">📡 LIVE USER BETS (Realtime)</h3>
+        <div style="overflow-x: auto;">
+            <table>
+                <thead><tr><th>User Info</th><th>Bet On</th><th>Amount</th></tr></thead>
+                <tbody id="liveBetsTable"></tbody>
+            </table>
+        </div>
+    </div>
+
+    <div class="dashboard-grid">
+        <div class="section" style="border-color: #10b981;">
+            <h3 style="color: #34d399; margin-top:0;">⚙️ App Settings</h3>
+            <label>Admin UPI ID:</label><input type="text" id="adminUpi" class="form-control">
+            <div style="display:flex; gap:10px;">
+                <div style="flex:1;"><label>Min Deposit:</label><input type="number" id="minDep" class="form-control"></div>
+                <div style="flex:1;"><label>Min Withdraw:</label><input type="number" id="minWith" class="form-control"></div>
+            </div>
+            <button class="btn-save" style="margin-bottom: 20px;" onclick="saveSettings()">Save Details</button>
+            <hr style="border-color:#334155; margin-bottom:15px;">
+            <h3 style="color: #f59e0b; margin-top:0; font-size:16px;">🔑 Change Admin Password</h3>
+            <input type="text" id="newAdminPass" class="form-control" placeholder="Enter New Password">
+            <button class="btn-save" style="background:#38bdf8; color:black;" onclick="changeAdminPass()">Update PIN Across Devices</button>
+        </div>
+    </div>
+
+    <div class="section" style="border-color: #a855f7;">
+        <h3 style="margin-top:0; color:#d8b4fe;">👥 All Registered Users</h3>
+        <div style="overflow-x: auto;">
+            <table>
+                <thead><tr><th>Mobile No.</th><th>Name</th><th>User PIN</th><th>Balance</th><th>Action</th></tr></thead>
+                <tbody id="adminUsersTable"></tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<!-- MODALS -->
+<div id="depositModal" class="modal">
+    <div class="modal-content">
+        <span onclick="this.parentElement.parentElement.style.display='none'" style="position:absolute; right:15px; top:10px; font-size:24px; cursor:pointer;">&times;</span>
+        <h2 style="color:gold; margin-top:0;">Deposit</h2>
+        <div style="background:#222; border:1px dashed gold; padding:10px; color:gold; margin-bottom:10px;">Pay to UPI: <span id="displayUpi">Loading...</span></div>
+        <input type="number" id="depAmount" class="auth-input" placeholder="Amount">
+        <button class="auth-btn" style="background: linear-gradient(45deg, #00b09b, #96c93d);" onclick="submitDeposit()">Confirm (Auto Add for Demo)</button>
+    </div>
+</div>
+<div id="withdrawModal" class="modal">
+    <div class="modal-content">
+        <span onclick="this.parentElement.parentElement.style.display='none'" style="position:absolute; right:15px; top:10px; font-size:24px; cursor:pointer;">&times;</span>
+        <h2 style="color:#ff4b2b; margin-top:0;">Withdraw</h2>
+        <input type="number" id="withAmount" class="auth-input" placeholder="Amount">
+        <button class="auth-btn" style="background: linear-gradient(45deg, #ff416c, #ff4b2b);" onclick="submitWithdraw()">Withdraw</button>
+    </div>
+</div>
+
+<script>
+// ==========================================
+// 🔴 APNA FIREBASE CONFIG YAHAN PASTE KAREIN
+// ==========================================
+const firebaseConfig = {
+  apiKey: "AIzaSyDoG5U7ybWV2MHIKVuYVCIVW9Mvyi2__iE",
+  authDomain: "dragon-tiger-king-844f8.firebaseapp.com",
+  databaseURL: "https://dragon-tiger-king-844f8-default-rtdb.firebaseio.com",
+  projectId: "dragon-tiger-king-844f8",
+  storageBucket: "dragon-tiger-king-844f8.firebasestorage.app",
+  messagingSenderId: "1017185580752",
+  appId: "1:1017185580752:web:b38b5a00e88d68483ed0d5"
+};
+
+// Initialize Firebase
+if (!firebase.apps.length) {
+    firebase.initializeApp(firebaseConfig);
+}
+const db = firebase.database();
+
+// Default Data Setup
+db.ref('adminPass').once('value').then(snap => {
+    if(!snap.exists()) db.ref('adminPass').set('2580');
+});
+db.ref('settings').once('value').then(snap => {
+    if(!snap.exists()) db.ref('settings').set({ upi: 'admin@ybl', minDep: 100, minWith: 500 });
+});
+
+// Variables
+let currentUser = null;
+let userBalance = 0; 
+let betSide="", currentBet=0, chip=10, time=15, isPlaying=false;
+
+// ==========================================
+// TABS & AUTH UI
+// ==========================================
+function switchTab(tab) {
+    document.getElementById('tab-login').classList.remove('active');
+    document.getElementById('tab-register').classList.remove('active');
+    if(tab === 'login') {
+        document.getElementById('tab-login').classList.add('active');
+        document.getElementById('form-login').style.display = 'block';
+        document.getElementById('form-register').style.display = 'none';
+    } else {
+        document.getElementById('tab-register').classList.add('active');
+        document.getElementById('form-register').style.display = 'block';
+        document.getElementById('form-login').style.display = 'none';
+    }
+}
+
+document.addEventListener("DOMContentLoaded", () => {
+    let adminSession = localStorage.getItem('dt_admin_logged');
+    let sessionUser = localStorage.getItem('dt_user_logged');
+    
+    if(adminSession === 'true') { showAdminDashboard(); }
+    else if(sessionUser) { 
+        db.ref('users/' + sessionUser).once('value').then(snap => {
+            if(snap.exists()) startGame(sessionUser, snap.val().name);
+            else { localStorage.removeItem('dt_user_logged'); document.getElementById('auth-container').style.display = 'flex'; }
+        });
+    } else { document.getElementById('auth-container').style.display = 'flex'; }
+});
+
+// ==========================================
+// FIREBASE AUTH (REGISTER / LOGIN)
+// ==========================================
+async function registerUser() {
+    let name = document.getElementById('r-name').value.trim();
+    let mobile = document.getElementById('r-mobile').value.trim();
+    let pin = document.getElementById('r-pin').value.trim();
+
+    if(name === "" || mobile === "" || pin === "") return alert("Please fill all fields!");
+    if(mobile.length !== 10) return alert("10-Digit Mobile required!");
+    if(pin.length < 4) return alert("4-Digit PIN required!");
+
+    let snap = await db.ref('users/' + mobile).once('value');
+    if(snap.exists()) {
+        alert("Mobile Number already registered! Switching to Login...");
+        switchTab('login'); document.getElementById('l-mobile').value = mobile; return;
+    }
+
+    // YAHAN BALANCE 0 KAR DIYA GAYA HAI
+    await db.ref('users/' + mobile).set({ name: name, id: mobile, pin: pin, balance: 0 });
+    alert("Account Created Successfully!"); // AUR YAHAN MESSAGE BHI UPDATE KAR DIYA HAI
+    localStorage.setItem('dt_user_logged', mobile);
+    startGame(mobile, name);
+}
+
+async function loginUser() { 
+    let mobile = document.getElementById('l-mobile').value.trim(); 
+    let pin = document.getElementById('l-pin').value.trim();
+    if(mobile === "" || pin === "") return alert("Enter Mobile & PIN!");
+
+    let snap = await db.ref('users/' + mobile).once('value');
+    if(!snap.exists()) return alert("Account not found! Register first.");
+    let user = snap.val();
+
+    if(user.pin !== pin) return alert("Incorrect PIN Password!");
+    
+    localStorage.setItem('dt_user_logged', mobile); 
+    startGame(mobile, user.name); 
+}
+
+function userLogout() { localStorage.removeItem('dt_user_logged'); window.location.reload(); }
+
+// ==========================================
+// USER GAMEPLAY
+// ==========================================
+function startGame(mobileId, name) {
+    currentUser = mobileId; 
+    document.getElementById('auth-container').style.display = 'none'; 
+    document.getElementById('game-container').style.display = 'block'; 
+    document.getElementById('userNameDisplay').innerText = name;
+    document.getElementById('userIdDisplay').innerText = "(" + mobileId + ")";
+
+    // LIVE BALANCE SYNC (Firebase Magic)
+    db.ref('users/' + currentUser + '/balance').on('value', snap => {
+        if(snap.exists()) {
+            userBalance = snap.val();
+            document.getElementById('balance').innerText = userBalance;
+        }
+    });
+
+    db.ref('settings/upi').once('value').then(snap => {
+        if(snap.exists()) document.getElementById('displayUpi').innerText = snap.val();
+    });
+}
+
+function submitDeposit() { 
+    let amt = parseInt(document.getElementById('depAmount').value); 
+    if(isNaN(amt) || amt <= 0) return alert("Invalid Amount");
+    // Direct add for demo purposes
+    db.ref('users/' + currentUser + '/balance').set(firebase.database.ServerValue.increment(amt));
+    alert("₹" + amt + " Added Successfully!"); 
+    document.getElementById('depositModal').style.display='none'; 
+}
+
+function submitWithdraw() { 
+    let amt = parseInt(document.getElementById('withAmount').value); 
+    if(isNaN(amt) || amt <= 0) return;
+    if(amt > userBalance) return alert("Insufficient Balance!"); 
+    db.ref('users/' + currentUser + '/balance').set(firebase.database.ServerValue.increment(-amt));
+    alert("Withdrawal Successful!"); 
+    document.getElementById('withdrawModal').style.display='none'; 
+}
+
+function selectChip(a) { chip=a; document.querySelectorAll('.chips button').forEach(b=>b.classList.remove('active-chip')); document.getElementById(`chip-${a}`).classList.add('active-chip'); }
+
+function placeBet(side) {
+    if(isPlaying || time<=2) return; 
+    if(userBalance < chip) return alert("Low Balance! Please Deposit.");
+
+    // Revert old bet visual
+    if(betSide !== "" && betSide !== side) {
+        db.ref('users/' + currentUser + '/balance').set(firebase.database.ServerValue.increment(currentBet));
+        currentBet = 0;
+    }
+
+    betSide = side; 
+    currentBet += chip;
+    db.ref('users/' + currentUser + '/balance').set(firebase.database.ServerValue.increment(-chip));
+    
+    // SEND LIVE BET TO FIREBASE
+    db.ref('liveBets/' + currentUser).set({ 
+        name: document.getElementById('userNameDisplay').innerText, 
+        side: betSide, 
+        amount: currentBet 
+    });
+
+    document.getElementById('amt-dragon').innerText = ""; document.getElementById('amt-tie').innerText = ""; document.getElementById('amt-tiger').innerText = "";
+    document.querySelectorAll('.bet button').forEach(b=>b.classList.remove('active-bet')); 
+    document.getElementById(`btn-${side}`).classList.add('active-bet');
+    document.getElementById('amt-' + side).innerText = "Total: ₹" + currentBet; 
+}
+
+// LOCAL TIMER FOR GAME LOOP
+setInterval(() => { 
+    if(!isPlaying && document.getElementById('game-container').style.display === 'block') { 
+        time--; document.getElementById('timer').innerText = time; 
+        if(time===0) play(); 
+    } 
+}, 1000);
+
+const cards=["A","2","3","4","5","6","7","8","9","10","J","Q","K"];
+function reveal(el, val) { el.style.transform="scale(0)"; setTimeout(()=>{ el.classList.remove("card-back"); el.innerHTML=`<div style="color:black">${cards[val]}</div>`; el.style.transform="scale(1)"; },200); }
+
+function play() {
+    isPlaying = true; document.getElementById('timer').innerText="STOP";
+    let d = Math.floor(Math.random()*13); let t = Math.floor(Math.random()*13);
+
+    reveal(document.getElementById('dragonCard'), d); 
+    setTimeout(()=>reveal(document.getElementById('tigerCard'), t), 500);
+
+    setTimeout(() => {
+        let win = d > t ? "dragon" : t > d ? "tiger" : "tie";
+        
+        if(betSide !== "") {
+            let payout = (betSide === win) ? currentBet * (win === "tie" ? 9 : 2) : 0; 
+            if(payout > 0) { 
+                db.ref('users/' + currentUser + '/balance').set(firebase.database.ServerValue.increment(payout));
+                document.getElementById('lastWin').innerHTML = `🏆 WON <span style="color:gold;">₹${payout-currentBet}</span>`; document.getElementById('lastWin').style.color = "#00e676";
+            } else { 
+                document.getElementById('lastWin').innerHTML = `❌ LOST <span style="color:gold;">₹${currentBet}</span>`; document.getElementById('lastWin').style.color = "#ff3b3b";
+            }
+            // Update Admin Stats (Firebase Increment)
+            db.ref('adminStats/totalBets').set(firebase.database.ServerValue.increment(currentBet));
+            db.ref('adminStats/totalPayouts').set(firebase.database.ServerValue.increment(payout));
+        }
+        
+        db.ref('liveBets/' + currentUser).remove(); // Clear bet after game
+
+        setTimeout(()=>{ 
+            time=15; betSide=""; currentBet=0; isPlaying=false; 
+            document.querySelectorAll('.card').forEach(c => { c.innerHTML=""; c.classList.add('card-back'); }); 
+            document.querySelectorAll('.bet button').forEach(b=>b.classList.remove('active-bet')); 
+            document.getElementById('amt-dragon').innerText = ""; document.getElementById('amt-tie').innerText = ""; document.getElementById('amt-tiger').innerText = ""; 
+            document.getElementById('lastWin').innerText="Waiting to bet..."; document.getElementById('lastWin').style.color="#ddd"; 
+        }, 3500);
+    }, 1500);
+}
+
+// ==========================================
+// ADMIN FIREBASE LOGIC
+// ==========================================
+async function verifyAdmin() {
+    let pass = document.getElementById('admin-pass-input').value;
+    let snap = await db.ref('adminPass').once('value');
+    if(pass === snap.val()) { 
+        localStorage.setItem('dt_admin_logged', 'true'); 
+        document.getElementById('adminLoginModal').style.display = 'none'; 
+        showAdminDashboard(); 
+    } else { alert("Wrong Admin Password!"); }
+}
+
+function adminLogout() { localStorage.removeItem('dt_admin_logged'); window.location.reload(); }
+
+async function changeAdminPass() { 
+    let newPass = document.getElementById('newAdminPass').value.trim(); 
+    if(newPass.length < 4) return alert("Password must be at least 4 characters!"); 
+    await db.ref('adminPass').set(newPass);
+    alert("Admin Password Updated on Firebase!\nSabhi devices par ab naya password chalega."); 
+    document.getElementById('newAdminPass').value = ""; 
+}
+
+function showAdminDashboard() {
+    document.getElementById('auth-container').style.display = 'none'; document.getElementById('game-container').style.display = 'none'; 
+    document.getElementById('main-bg').style.display = 'none'; document.getElementById('main-watermark').style.display = 'none'; 
+    document.getElementById('admin-dashboard').style.display = 'block'; document.body.style.background = '#0f172a'; 
+    
+    // LIVE BETS SYNC
+    db.ref('liveBets').on('value', snap => {
+        let liveHtml = '';
+        if(snap.exists()) {
+            snap.forEach(child => {
+                let uid = child.key; let b = child.val();
+                let sideColor = b.side === 'dragon' ? '#ff4b2b' : (b.side === 'tiger' ? '#3b7bff' : '#38ef7d');
+                liveHtml += `<tr><td>${b.name}<br><span style="font-size:11px; color:#94a3b8;">${uid}</span></td><td style="color:${sideColor}; font-weight:bold; text-transform:uppercase;">${b.side}</td><td style="color:gold; font-weight:bold; font-size:16px;">₹${b.amount}</td></tr>`;
+            });
+        }
+        document.getElementById('liveBetsTable').innerHTML = liveHtml || '<tr><td colspan="3" style="text-align:center; color:#94a3b8;">No live bets right now...</td></tr>';
+    });
+
+    // USERS SYNC
+    db.ref('users').on('value', snap => {
+        let userHtml = '';
+        if(snap.exists()) {
+            snap.forEach(child => {
+                let u = child.val();
+                userHtml += `<tr><td>${u.id}</td><td>${u.name}</td><td style="color:#f59e0b; font-weight:bold;">${u.pin}</td><td style="color:#10b981; font-weight:bold;">₹${u.balance}</td><td style="white-space: nowrap;"><button class="btn-approve" style="background:#8b5cf6; padding:5px; margin:2px;" onclick="adminAddBalance('${u.id}')">+ Fund</button> <button class="btn-reward" style="padding:5px; margin:2px;" onclick="adminAddBalance('${u.id}', true)">🎁 Reward</button></td></tr>`;
+            });
+        }
+        document.getElementById('adminUsersTable').innerHTML = userHtml || '<tr><td colspan="6" style="text-align:center;">No Users Registered</td></tr>';
+    });
+
+    // STATS SYNC
+    db.ref('adminStats').on('value', snap => {
+        if(snap.exists()) {
+            let s = snap.val();
+            document.getElementById('totalBetsTxt').innerText = '₹' + (s.totalBets || 0);
+            document.getElementById('totalPayoutsTxt').innerText = '₹' + (s.totalPayouts || 0);
+            document.getElementById('adminProfitTxt').innerText = '₹' + ((s.totalBets || 0) - (s.totalPayouts || 0));
+        }
+    });
+}
+
+function adminAddBalance(userId, isReward = false) {
+    let msg = isReward ? `🎁 REWARD Amount for: ${userId}` : `Fund Amount for: ${userId}`;
+    let amt = prompt(msg);
+    if(amt !== null && amt.trim() !== "") {
+        amt = parseInt(amt);
+        if(!isNaN(amt) && amt > 0) {
+            db.ref('users/' + userId + '/balance').set(firebase.database.ServerValue.increment(amt));
+            alert(`Success! ₹${amt} added to ${userId}.`);
+        }
+    }
+}
+</script>
+</body>
+</html>
